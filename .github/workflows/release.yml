@@ -6,6 +6,9 @@ on:
       - main
     tags:
       - 'v*'
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -33,6 +36,12 @@ jobs:
           }
           if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid version: $version" }
           "APP_VERSION=$version" >> $env:GITHUB_ENV
+      - name: Check window geometry
+        shell: pwsh
+        run: |
+          dotnet build MonitorHop/MonitorHop.csproj -c Release -p:Version=$env:APP_VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tools/TestWindowGeometry.ps1
       - name: Publish installed application without runtime extraction
         shell: pwsh
         run: |
