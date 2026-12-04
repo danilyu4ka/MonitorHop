@@ -8,6 +8,12 @@ $method = $mover.GetMethods([System.Reflection.BindingFlags]'Static,NonPublic') 
     Where-Object { $_.Name -eq 'MapWindow' -and $_.GetParameters().Length -eq 4 } |
     Select-Object -First 1
 if ($null -eq $method) { throw 'Four-argument window mapping method was not found.' }
+$scaleForDpi = $mover.GetMethod('ScaleForDpi', [System.Reflection.BindingFlags]'Static,NonPublic')
+$matchesPrevious = $mover.GetMethod('MatchesPreviousPosition', [System.Reflection.BindingFlags]'Static,NonPublic')
+$fitToWorkArea = $mover.GetMethod('FitToWorkArea', [System.Reflection.BindingFlags]'Static,NonPublic')
+if ($null -eq $scaleForDpi -or $null -eq $matchesPrevious -or $null -eq $fitToWorkArea) {
+    throw 'DPI scaling or return-trip geometry method was not found.'
+}
 
 function Map-Window($window, $source, $target, $size) {
     [System.Drawing.Rectangle]$method.Invoke($null, @($window, $source, $target, $size))
@@ -34,6 +40,35 @@ $smallTarget = [System.Drawing.Rectangle]::new(-1200, -300, 800, 600)
 $fitted = Map-Window $oversized $primary $smallTarget $oversized.Size
 if (-not $smallTarget.Contains($fitted) -or $fitted.Size -ne $smallTarget.Size) {
     throw "An oversized window was not fitted to the destination: $fitted"
+}
+
+# A high-DPI laptop needs more physical pixels to keep the window readable.
+$laptopArea = [System.Drawing.Size]::new(1920, 1040)
+$desktopWindow = [System.Drawing.Size]::new(1000, 600)
+$laptopSize = [System.Drawing.Size]$scaleForDpi.Invoke($null, @($desktopWindow, [uint32]96, [uint32]144, $laptopArea))
+if ($laptopSize -ne [System.Drawing.Size]::new(1500, 900)) {
+    throw "The window was not enlarged for the laptop display scale: $laptopSize"
+}
+$wideWindow = [System.Drawing.Size]::new(2200, 1100)
+$fillingSize = [System.Drawing.Size]$scaleForDpi.Invoke($null, @($wideWindow, [uint32]96, [uint32]144, $laptopArea))
+if ($fillingSize -ne $laptopArea) {
+    throw "A wide window did not fill the laptop work area: $fillingSize"
+}
+$normalSize = [System.Drawing.Size]$scaleForDpi.Invoke($null, @($desktopWindow, [uint32]96, [uint32]96, $laptopArea))
+if ($normalSize -ne $desktopWindow) { throw 'An unchanged DPI altered the window size.' }
+
+$nearby = [System.Drawing.Rectangle]::new($moved.X + 3, $moved.Y - 2, $moved.Width, $moved.Height)
+$userResized = [System.Drawing.Rectangle]::new($moved.X, $moved.Y, $moved.Width + 40, $moved.Height)
+if (-not $matchesPrevious.Invoke($null, @($nearby, $moved)) -or
+    $matchesPrevious.Invoke($null, @($userResized, $moved))) {
+    throw 'A user-resized window would incorrectly restore an old size.'
+}
+$oldDesktopRect = [System.Drawing.Rectangle]::new(200, 100, 1500, 900)
+$resizedDesktop = [System.Drawing.Rectangle]::new(0, 0, 1280, 720)
+$restored = [System.Drawing.Rectangle]$fitToWorkArea.Invoke($null, @($oldDesktopRect, $primary))
+$clamped = [System.Drawing.Rectangle]$fitToWorkArea.Invoke($null, @($oldDesktopRect, $resizedDesktop))
+if ($restored -ne $oldDesktopRect -or -not $resizedDesktop.Contains($clamped)) {
+    throw 'The return trip did not restore or safely fit the original window.'
 }
 
 Write-Output 'Window geometry checks passed.'

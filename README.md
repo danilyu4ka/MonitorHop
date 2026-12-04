@@ -12,7 +12,7 @@ The `codex/microsoft-store` branch contains a separate [Microsoft Store MSIX bui
 
 ## How it works
 
-When at least two monitors are active, a small translucent button appears beside the upper-right controls of the active window. Hover over it to open the move menu. Choose a direction or switch to a map that shows the actual monitor arrangement. MonitorHop places the window at approximately the same relative position on the destination monitor. Maximized windows remain maximized.
+When at least two monitors are active, a small translucent button appears beside the upper-right controls of the active window. Hover over it to open the move menu. Choose a direction or switch to a map that shows the actual monitor arrangement. MonitorHop places the window at approximately the same relative position on the destination monitor. Maximized windows remain maximized. Across displays with different scaling, it adjusts the window size for the destination DPI and fits it to the usable screen area. Moving it straight back can restore its earlier size and position if the window's geometry has stayed the same.
 
 | Direction buttons | Monitor map |
 | :---: | :---: |
