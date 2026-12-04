@@ -27,10 +27,13 @@ internal static class MonitorMover
             .FirstOrDefault();
     }
 
-    public static Rectangle MapWindow(Rectangle window, Rectangle source, Rectangle target)
+    public static Rectangle MapWindow(Rectangle window, Rectangle source, Rectangle target) =>
+        MapWindow(window, source, target, window.Size);
+
+    internal static Rectangle MapWindow(Rectangle window, Rectangle source, Rectangle target, Size targetSize)
     {
-        int width = Math.Min(window.Width, target.Width);
-        int height = Math.Min(window.Height, target.Height);
+        int width = Math.Clamp(targetSize.Width, 1, target.Width);
+        int height = Math.Clamp(targetSize.Height, 1, target.Height);
 
         double availableSourceX = Math.Max(1, source.Width - window.Width);
         double availableSourceY = Math.Max(1, source.Height - window.Height);
@@ -61,13 +64,30 @@ internal static class MonitorMover
 
         bool maximized = Native.IsZoomed(hwnd);
         if (maximized) Native.ShowWindow(hwnd, Native.SwRestore);
-        if (!Native.GetWindowRect(hwnd, out var current)) return false;
+        if (!Native.GetWindowRect(hwnd, out var current))
+        {
+            if (maximized) Native.ShowWindow(hwnd, Native.SwMaximize);
+            return false;
+        }
 
         // Keep the same relative position inside each monitor's usable area.
-        var destination = MapWindow(current.ToRectangle(), source.WorkingArea, target.WorkingArea);
+        var original = current.ToRectangle();
+        var destination = MapWindow(original, source.WorkingArea, target.WorkingArea);
         bool moved = Native.SetWindowPos(hwnd, IntPtr.Zero,
             destination.Left, destination.Top, destination.Width, destination.Height,
             Native.SwpNoZOrder | Native.SwpNoActivate);
+
+        // A window can change its size and position while handling a cross-monitor DPI change.
+        // Align its final position using the size the application actually chose.
+        if (moved && Native.GetWindowRect(hwnd, out var actualRect) &&
+            Screen.FromHandle(hwnd).DeviceName == target.DeviceName)
+        {
+            var actual = actualRect.ToRectangle();
+            var aligned = MapWindow(original, source.WorkingArea, target.WorkingArea, actual.Size);
+            if (Math.Abs(actual.Left - aligned.Left) > 2 || Math.Abs(actual.Top - aligned.Top) > 2)
+                Native.SetWindowPos(hwnd, IntPtr.Zero, aligned.Left, aligned.Top, 0, 0,
+                    Native.SwpNoSize | Native.SwpNoZOrder | Native.SwpNoActivate);
+        }
         if (maximized) Native.ShowWindow(hwnd, Native.SwMaximize);
         return moved;
     }
